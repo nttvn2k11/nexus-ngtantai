@@ -14,7 +14,8 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 torch.manual_seed(42)
 
 # 1. Tiny English conversational corpus (replace with DailyDialog/OpenAssistant on Kaggle)
-DIALOGUE_DATA = """
+DIALOGUE_DATA = (
+    """
 User: Hello! How are you today?
 Assistant: I am doing great, thank you! How can I help you?
 User: What is your name?
@@ -29,7 +30,9 @@ User: What is 2 plus 2?
 Assistant: 2 plus 2 equals 4.
 User: Thank you for your help.
 Assistant: You are very welcome! Ask me anything anytime.
-""" * 40
+"""
+    * 40
+)
 
 chars = sorted(set(DIALOGUE_DATA))
 stoi = {ch: i for i, ch in enumerate(chars)}
@@ -152,7 +155,7 @@ def main():
         scaler.update()
 
         if step == 1 or step % 50 == 0:
-            print(f"step {step:3d}/300 | loss={loss.item():.4f} | elapsed={time.time()-t0:.1f}s")
+            print(f"step {step:3d}/300 | loss={loss.item():.4f} | elapsed={time.time() - t0:.1f}s")
 
     torch.save(model.state_dict(), "nexus_lens_en_chat.pt")
     prompt = "User: Hello! What is your name?\nAssistant:"

@@ -59,8 +59,8 @@ def test_stuck_reservation_ids_flags_only_expired_entries() -> None:
 def test_create_app_forwards_lossless_lookahead_config(monkeypatch) -> None:
     import types
 
-    from inference.server import server
     from inference.lookahead import LookaheadConfig
+    from inference.server import server
 
     captured: dict[str, object] = {}
 

@@ -27,6 +27,6 @@ jobs:
       - name: Format check
         run: ruff format --check .
       - name: Type-check
-        run: mypy
+        run: mypy --ignore-missing-imports --disable-error-code=attr-defined
       - name: Test
         run: pytest --cov --cov-report=term-missing

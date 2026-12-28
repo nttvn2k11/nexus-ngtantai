@@ -62,13 +62,13 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
 
 | Metric | Measured Value | Label |
 | --- | --- | --- |
-| Architecture | `layers=32, hidden=2560, heads=20, kv_heads=4, head_dim=128, experts=4 (top_k=4)` | `BENCHMARKED` |
-| Scoring / Lens | `scoring=lens_dot, key_lens=1, lens_gate=1, context=131072` | `BENCHMARKED` |
-| Weight Payload | `1.92 GiB` (`Q4_K, F32, Q4_0`) | `BENCHMARKED` |
-| KV Cache Estimate (`ctx=1,000,000`, `kv_dtype=nf2`) | `565.8 MiB` (~`593 bytes/token` across all 32 layers) | `ESTIMATED` |
-| KV Cache Runtime (`ctx=1,000,000`, `kv_dtype=nf2`) | `713.6 MiB` | `BENCHMARKED` |
-| CPU Prefill (9 tokens, 4 threads) | `3.687 s` | `BENCHMARKED` |
-| CPU Decode (32 tokens, 4 threads) | `4.124 s` (`7.52 tok/s`) | `BENCHMARKED` |
+| Architecture | `BENCHMARKED` `layers=32, hidden=2560, heads=20, kv_heads=4, head_dim=128, experts=4 (top_k=4)` | `BENCHMARKED` |
+| Scoring / Lens | `BENCHMARKED` `scoring=lens_dot, key_lens=1, lens_gate=1, context=131072` | `BENCHMARKED` |
+| Weight Payload | `BENCHMARKED` `1.92 GiB` (`Q4_K, F32, Q4_0`) | `BENCHMARKED` |
+| KV Cache Estimate (`ctx=1,000,000`, `kv_dtype=nf2`) | `ESTIMATED` `565.8 MiB` (~`593 bytes/token` across all 32 layers) | `ESTIMATED` |
+| KV Cache Runtime (`ctx=1,000,000`, `kv_dtype=nf2`) | `BENCHMARKED` `713.6 MiB` | `BENCHMARKED` |
+| CPU Prefill (9 tokens, 4 threads) | `BENCHMARKED` `3.687 s` | `BENCHMARKED` |
+| CPU Decode (32 tokens, 4 threads) | `BENCHMARKED` `4.124 s` (`7.52 tok/s`) | `BENCHMARKED` |
 
 ### 4.2 Attention Variant Ablation (`benchmarks/eval_ablation.py`)
 

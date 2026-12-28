@@ -20,15 +20,7 @@ processors: Any
 
 try:
     import tokenizers as _tokenizers
-except (ImportError, OSError):  # pragma: no cover
-    Tokenizer = None
-    models = None
-    normalizers = None
-    pre_tokenizers = None
-    trainers = None
-    decoders = None
-    processors = None
-else:
+
     Tokenizer = _tokenizers.Tokenizer
     models = _tokenizers.models
     normalizers = _tokenizers.normalizers
@@ -36,6 +28,14 @@ else:
     trainers = _tokenizers.trainers
     decoders = _tokenizers.decoders
     processors = _tokenizers.processors
+except (ImportError, OSError, AttributeError):  # pragma: no cover
+    Tokenizer = None
+    models = None
+    normalizers = None
+    pre_tokenizers = None
+    trainers = None
+    decoders = None
+    processors = None
 
 
 def _encoded_ids(encoded: Any) -> list[int]:

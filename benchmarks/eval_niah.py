@@ -108,7 +108,9 @@ def save_heatmap(
 
     for i in range(len(depths)):
         for j in range(len(ctx_lengths)):
-            ax.text(j, i, f"{matrix[i][j]:.2f}", ha="center", va="center", color="black", fontsize=8)
+            ax.text(
+                j, i, f"{matrix[i][j]:.2f}", ha="center", va="center", color="black", fontsize=8
+            )
 
     fig.colorbar(im, ax=ax, label="Retrieval Score")
     fig.tight_layout()
@@ -128,14 +130,18 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--num-kv-heads", type=int, default=4)
     p.add_argument("--head-dim", type=int, default=16)
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--dry-run", action="store_true", help="Run tiny contexts on CPU to verify flow.")
+    p.add_argument(
+        "--dry-run", action="store_true", help="Run tiny contexts on CPU to verify flow."
+    )
     p.add_argument("--out-dir", type=Path, default=Path("benchmarks/results"))
     return p.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    device = torch.device(args.device if args.device == "cpu" or torch.cuda.is_available() else "cpu")
+    device = torch.device(
+        args.device if args.device == "cpu" or torch.cuda.is_available() else "cpu"
+    )
     dtype_map = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
     dtype = dtype_map[args.dtype]
     if device.type == "cpu" and dtype == torch.float16:

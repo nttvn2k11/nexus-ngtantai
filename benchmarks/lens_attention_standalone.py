@@ -173,9 +173,7 @@ class StandaloneLensAttention(nn.Module):
                     )
                 if use_lens_gate:
                     self.lens_gate = nn.Parameter(torch.zeros(num_heads))
-            self.log_temperature = nn.Parameter(
-                torch.full((num_heads,), 0.5 * math.log(head_dim))
-            )
+            self.log_temperature = nn.Parameter(torch.full((num_heads,), 0.5 * math.log(head_dim)))
             if use_recency:
                 self.recency = LogDistancePrior(
                     num_heads=num_heads,
@@ -205,9 +203,9 @@ class StandaloneLensAttention(nn.Module):
                 query = query + correction
 
         if self.log_temperature is not None:
-            temp = torch.exp(
-                self.log_temperature.to(dtype=query.dtype, device=query.device)
-            ).clamp(max=self.temperature_max)
+            temp = torch.exp(self.log_temperature.to(dtype=query.dtype, device=query.device)).clamp(
+                max=self.temperature_max
+            )
             query = query * temp.view(1, -1, 1, 1)
         return query
 

@@ -170,7 +170,7 @@ def _quantized_kv_bytes(kvs: list[tuple[torch.Tensor, torch.Tensor]], mode: str)
         scales = sum(k.size(0) * k.size(1) * k.size(2) * 2 for k, _ in kvs) * 4
         return float(total_elems * 0.5 + scales)
     if mode == "nf2":
-        # 0.25 bytes per element (packed 4x 2-bit NF2 per uint8) + per-head-token float32 scale overhead
+        # 0.25 bytes/elem (packed 4x 2-bit NF2 per uint8) + fp32 scale overhead
         scales = sum(k.size(0) * k.size(1) * k.size(2) * 2 for k, _ in kvs) * 4
         return float(total_elems * 0.25 + scales)
     return float(sum(k.numel() * k.element_size() + v.numel() * v.element_size() for k, v in kvs))
@@ -212,7 +212,9 @@ def run_variant(
             args.batch_size, args.seq_len, args.vocab_size, args.seed + step, device
         )
         logits, _ = model(batch[:, :-1])
-        loss = F.cross_entropy(logits.float().reshape(-1, args.vocab_size), batch[:, 1:].reshape(-1))
+        loss = F.cross_entropy(
+            logits.float().reshape(-1, args.vocab_size), batch[:, 1:].reshape(-1)
+        )
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
@@ -327,7 +329,9 @@ def main() -> None:
         args.train_steps = 1
         args.decode_steps = 4
 
-    device = torch.device(args.device if args.device == "cpu" or torch.cuda.is_available() else "cpu")
+    device = torch.device(
+        args.device if args.device == "cpu" or torch.cuda.is_available() else "cpu"
+    )
     dtype_map = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
     dtype = dtype_map[args.dtype]
     if device.type == "cpu" and dtype == torch.float16:

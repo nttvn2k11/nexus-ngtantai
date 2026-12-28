@@ -11,8 +11,11 @@
 **Long-context Mixture-of-Experts (MoE) LLM architecture featuring `LensAttention`, low-rank per-head read lenses, additive log-distance recency priors, and ultra-compact paged KV caches (`NF2` / `INT8` / `INT4`).**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-nexus--3b--gguf-yellow.svg)](https://huggingface.co/ngrkfree/nexus-3b-gguf)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org/)
 [![Rust Engine](https://img.shields.io/badge/Engine-Rust%20Native-dea584.svg)](model-nexus/nexus-engine)
+
+> **Model weights (`nexus-3b-q4_k_m.gguf`, 2.07 GB):** Download on [Hugging Face (`ngrkfree/nexus-3b-gguf`)](https://huggingface.co/ngrkfree/nexus-3b-gguf)
 
 ![NEXUS 3B Architecture](docs/nexus_architecture.png)
 

@@ -1,0 +1,97 @@
+# NEXUS `LensAttention`: Technical Report
+
+> Status: **Template / Unbenchmarked on GPU**. All empirical result cells are marked `[TODO: Run on Kaggle]` until reproduced on named hardware.
+
+## Abstract
+
+`LensAttention` is NEXUS's attention mechanism designed for long-context decoding with a compact grouped KV cache. It combines unit-sphere angular (cosine) scoring, learned per-head temperature scaling, a per-head query read lens over shared KV heads, and an additive log-distance recency prior. This document defines the mathematical formulation, reproducible ablation protocol, and Needle-in-a-Haystack (NIAH) evaluation harness.
+
+## 1. Problem
+
+Standard Transformer attention faces two bottlenecks at long context (up to 131K tokens):
+
+1. **KV cache memory growth:** Full MHA scales linearly with both context length and number of query heads. Grouped-Query Attention (GQA) reduces cache width by sharing KV heads across query heads, but plain sharing forces every head in a group to score against the exact same unadapted key space.
+2. **Position extrapolation limits:** Fixed rotary frequency tables (RoPE) tie a model to its pretrained context band and require explicit scaling policies (e.g., NTK/YaRN) to extrapolate.
+
+## 2. Method: `LensAttention`
+
+Given hidden states $X \in \mathbb{R}^{B \times S \times D}$, `LensAttention` projects $H$ query heads of dimension $d$ and $H_{\text{kv}}$ shared key/value heads (e.g., $H=20, H_{\text{kv}}=4$ in a 5:1 sharing layout):
+
+1. **Unit-sphere angular scoring** (when `scoring="angular"`):
+   $$\hat{q}_h = \frac{q_h}{\max(\|q_h\|_2, \epsilon)}, \qquad \hat{k}_g = \frac{k_g}{\max(\|k_g\|_2, \epsilon)}$$
+
+2. **Per-head read lens:** Each query head $h$ reads shared keys through a learned linear lens $A_h \in \mathbb{R}^{d \times d}$ initialized to the identity $I_d$ (or low-rank $A_h = I_d + B_h C_h$ with $B_h \in \mathbb{R}^{d \times r}, C_h \in \mathbb{R}^{r \times d}$ and $C_h = 0$ at initialization):
+   $$q'_h = \hat{q}_h A_h$$
+   An optional learned gate $g_h = \sigma(\alpha_h)$ interpolates between the raw and lensed query:
+   $$q''_h = (1 - g_h)\hat{q}_h + g_h q'_h$$
+
+3. **Learned per-head temperature:** Replacing the fixed $1/\sqrt{d}$ factor with a clamped learned temperature $\tau_h = \min(\exp(\log \tau_h), \tau_{\max})$, initialized at $\sqrt{d}$:
+   $$\tilde{q}_h = \tau_h q''_h$$
+
+4. **Log-distance recency prior:** Position enters as an additive score bias requiring no frequency table or context-length cap:
+   $$\text{bias}_h(t, s) = -r_h \cdot \ln(1 + \max(t - s, 0)), \qquad r_h = \min(\operatorname{softplus}(\rho_h), r_{\max}) > 0$$
+
+5. **Attention logits:**
+   $$\ell_h(t, s) = \tilde{q}_{h,t}^\top \hat{k}_{g(h),s} + \text{bias}_h(t, s)$$
+
+At inference time (autograd disabled), the lens $A_h$, gate $g_h$, and temperature $\tau_h$ are algebraically folded into a single cached matrix per layer (`_LensFoldMixin` in `src/model/attention/lens_fold.py`).
+
+## 3. Experimental Setup
+
+- **Standalone module:** `benchmarks/lens_attention_standalone.py`
+- **Ablation harness:** `benchmarks/eval_ablation.py` (fixed seed `42`, identical synthetic dataset, optimizer, learning rate, and batch/sequence dimensions across all 3 variants).
+- **Long-context harness:** `benchmarks/eval_niah.py` (contexts `4K, 16K, 32K, 64K, 131K` at depths `0%, 25%, 50%, 75%, 100%`).
+
+### Reproducible Commands
+
+```bash
+# Quick CPU sanity checks
+python benchmarks/eval_ablation.py --device cpu --dry-run
+python benchmarks/eval_niah.py --device cpu --dry-run
+
+# Kaggle 2x T4 GPU runs
+python benchmarks/eval_ablation.py --device cuda --dtype fp16 --train-steps 200
+python benchmarks/eval_niah.py --device cuda --dtype fp16 --max-ctx 131072
+```
+
+## 4. Results & Ablations
+
+### 4.1 Real Engine Measurement (`nexus-3b-q4_k_m.gguf`, CPU 4 threads)
+
+Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
+
+| Metric | Measured Value | Label |
+| --- | --- | --- |
+| Architecture | `layers=32, hidden=2560, heads=20, kv_heads=4, head_dim=128, experts=4 (top_k=4)` | `BENCHMARKED` |
+| Scoring / Lens | `scoring=lens_dot, key_lens=1, lens_gate=1, context=131072` | `BENCHMARKED` |
+| Weight Payload | `1.92 GiB` (`Q4_K, F32, Q4_0`) | `BENCHMARKED` |
+| KV Cache Estimate (`ctx=1,000,000`, `kv_dtype=nf2`) | `565.8 MiB` (~`593 bytes/token` across all 32 layers) | `ESTIMATED` |
+| KV Cache Runtime (`ctx=1,000,000`, `kv_dtype=nf2`) | `713.6 MiB` | `BENCHMARKED` |
+| CPU Prefill (9 tokens, 4 threads) | `3.687 s` | `BENCHMARKED` |
+| CPU Decode (32 tokens, 4 threads) | `4.124 s` (`7.52 tok/s`) | `BENCHMARKED` |
+
+### 4.2 Attention Variant Ablation (`benchmarks/eval_ablation.py`)
+
+| Variant | Extra Params | Eval Loss | PPL | KV Bytes/tok | Peak VRAM (MB) | Prefill (tok/s) | Decode (tok/s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` (GQA) | 0 | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| `nexus_no_prior` | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| `nexus_full` | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+
+### 4.2 Needle-in-a-Haystack (`benchmarks/eval_niah.py`)
+
+| Context Length | 0% | 25% | 50% | 75% | 100% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| 16K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| 32K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| 64K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| 131K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+
+Heatmap output path: `benchmarks/results/niah_heatmap.png`.
+
+## 5. Limitations
+
+- **No custom FlashAttention tiling kernel for the log-distance bias:** The standalone benchmark materializes the `(1, H, S_q, S_k)` bias tensor when `use_recency=True`, which increases memory traffic at very long sequences compared to a fused kernel.
+- **Synthetic benchmark data:** `eval_ablation.py` and `eval_niah.py` use deterministic synthetic inputs for reproducibility and zero-download execution; real-corpus perplexity (e.g., Vietnamese/English web text) should be measured separately before claiming language-modeling quality gains.
+- **No GPU results recorded in this repo yet:** All tables above remain placeholders until executed on target hardware (e.g., Kaggle 2x T4).

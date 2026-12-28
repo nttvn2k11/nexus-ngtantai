@@ -1,0 +1,44 @@
+[
+  {
+    "variant": "baseline",
+    "device": "cpu",
+    "dtype": "float32",
+    "total_params": 3279680,
+    "extra_lens_params": 0,
+    "eval_loss": 278.88824462890625,
+    "perplexity": 485165195.4097903,
+    "kv_bytes_per_token": 256.0,
+    "peak_mem_mb": 503.45703125,
+    "prefill_tok_per_s": 16998.51847275931,
+    "decode_tok_per_s": 548.948907798525,
+    "dry_run": false
+  },
+  {
+    "variant": "nexus_no_prior",
+    "device": "cpu",
+    "dtype": "float32",
+    "total_params": 3290000,
+    "extra_lens_params": 10320,
+    "eval_loss": 275.1781311035156,
+    "perplexity": 485165195.4097903,
+    "kv_bytes_per_token": 256.0,
+    "peak_mem_mb": 523.78515625,
+    "prefill_tok_per_s": 11318.370918647775,
+    "decode_tok_per_s": 495.89002472637736,
+    "dry_run": false
+  },
+  {
+    "variant": "nexus_full",
+    "device": "cpu",
+    "dtype": "float32",
+    "total_params": 3290080,
+    "extra_lens_params": 10400,
+    "eval_loss": 275.07281494140625,
+    "perplexity": 485165195.4097903,
+    "kv_bytes_per_token": 256.0,
+    "peak_mem_mb": 536.5,
+    "prefill_tok_per_s": 11820.934089969736,
+    "decode_tok_per_s": 420.10190779508235,
+    "dry_run": false
+  }
+]

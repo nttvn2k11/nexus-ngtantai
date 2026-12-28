@@ -1,0 +1,32 @@
+[package]
+name = "nexus-rust-trainer"
+version = "0.1.0"
+edition = "2021"
+description = "Fast, pure-Rust training framework for Nexus language models"
+license = "MIT"
+
+[lib]
+name = "nexus_rust_trainer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nexus-train-rs"
+path = "src/main.rs"
+
+[dependencies]
+matrixmultiply = "0.3.11"
+rayon = "1.12.0"
+# Optional heavy backends (uncomment when online / serde index updated):
+# burn = { version = "0.16.1", optional = true, default-features = false, features = ["std", "ndarray", "autodiff"] }
+# candle-core = { version = "0.8.4", optional = true }
+
+[features]
+default = []
+# burn-backend = ["dep:burn"]
+# candle-backend = ["dep:candle-core"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

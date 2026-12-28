@@ -35,6 +35,38 @@
 
 ---
 
+## Installation
+
+### Python (PyTorch & Benchmarks)
+
+```bash
+git clone https://github.com/nttvn2k11/nexus-ngtantai.git
+cd nexus-ngtantai
+
+# Install PyTorch (CPU or CUDA matching your environment) + NEXUS dev tools
+pip install -e ".[dev]"
+pip install tokenizers gguf matplotlib
+```
+
+### Native Rust Inference Engine (`nexus-engine`)
+
+Requires [Rust / Cargo](https://rustup.rs/):
+
+```bash
+cd model-nexus/nexus-engine/rust
+cargo build --release
+# Binary is built at: ./target/release/nexus
+```
+
+### Download Model Weights (Optional)
+
+```bash
+pip install huggingface_hub
+hf download ngrkfree/nexus-3b-gguf nexus-3b-q4_k_m.gguf --local-dir model-nexus/
+```
+
+---
+
 ## Quick Start
 
 ### 1. Standalone `LensAttention` Check (CPU)

@@ -1,0 +1,5 @@
+build/
+build-*/
+
+# Object files and test binaries from the compute core's standalone build.
+c/build/

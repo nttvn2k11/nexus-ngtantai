@@ -1,0 +1,36 @@
+# Per-target release tuning. The flags are scoped by target triple on
+# purpose: a single blanket `-C target-cpu=native` makes every cross build
+# (e.g. an aarch64 phone binary from this x86 workstation) either fail or
+# silently bake the builder's CPU into the artifact.
+#
+# x86_64 host build: `-C target-cpu=native` enables AVX2/FMA/F16C/BMI on the
+# build machine. The C kernels still dispatch at runtime via CPUID, and the
+# Rust SIMD helpers via `is_x86_feature_detected!`, so the binary stays
+# correct on lesser x86 CPUs.
+#
+# aarch64 (phones): the `generic` CPU is the ARMv8-A baseline - NEON is part
+# of it, which is exactly what nx_neon_*.c assumes. Do NOT add
+# `target-cpu=native` here: with a cross compiler "native" is the *builder*,
+# and a phone-local build should tune for the phone via `-C target-cpu=`
+# in RUSTFLAGS if desired (it compiles the Rust side only; the C kernels
+# stay baseline-NEON by design so one Termux binary fits every ARM phone).
+#
+# To build a portable x86 binary instead, unset RUSTFLAGS / build for a
+# different triple - the target tables below only fire for their own triple.
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+  "-C", "target-cpu=native",
+]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = [
+  "-C", "target-cpu=generic",
+]
+
+[target.aarch64-linux-android]
+rustflags = [
+  "-C", "target-cpu=generic",
+  "-C", "link-arg=-z",
+  "-C", "link-arg=max-page-size=16384",
+]

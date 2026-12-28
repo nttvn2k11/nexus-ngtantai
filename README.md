@@ -1,3 +1,11 @@
+<!--
+  SEO Meta Tags (for raw README indexing & GitHub Pages export)
+  title: NEXUS — Long-Context MoE LLM with LensAttention & NF2 Paged KV Cache
+  description: Long-context MoE LLM architecture featuring LensAttention, low-rank per-head read lenses, log-distance recency priors, and ultra-compact NF2 paged KV cache (~593 B/tok @ 1M ctx) with a native Rust GGUF engine.
+  keywords: LLM, Transformer, LensAttention, Long-Context, KV Cache, Paged Attention, Quantization, NF2, FP8, FP4, GQA, MoE, PyTorch, Rust, GGUF, Edge AI, Vietnamese LLM
+  og:image: https://raw.githubusercontent.com/nttvn2k11/nexus-ngtantai/main/docs/nexus_architecture.png
+-->
+
 # NEXUS
 
 **Long-context Mixture-of-Experts (MoE) LLM architecture featuring `LensAttention`, low-rank per-head read lenses, additive log-distance recency priors, and ultra-compact paged KV caches (`NF2` / `INT8` / `INT4`).**

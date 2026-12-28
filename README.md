@@ -124,3 +124,20 @@ Every table in this repository uses one of three labels:
 ## Security & License
 
 See [`SECURITY.md`](SECURITY.md) for vulnerability reporting. Licensed under the [MIT License](LICENSE).
+
+## Citation
+
+If you use **NEXUS** or **`LensAttention`** in your research or projects, please cite this repository via [`CITATION.cff`](CITATION.cff) or:
+
+```bibtex
+@software{nexus_lens_attention,
+  author = {nttvn2k11},
+  title  = {NEXUS: Long-Context MoE Architecture with LensAttention and Ultra-Compact Paged KV Cache},
+  url    = {https://github.com/nttvn2k11/nexus-ngtantai},
+  license = {MIT}
+}
+```
+
+## Topics & Keywords
+
+`llm` · `transformer` · `attention` · `lens-attention` · `long-context` · `kv-cache` · `paged-attention` · `quantization` · `nf2` · `fp8` · `fp4` · `gqa` · `mixture-of-experts` · `moe` · `pytorch` · `rust` · `gguf` · `edge-ai` · `mobile-llm` · `vietnamese-llm`

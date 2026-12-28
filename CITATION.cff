@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use NEXUS or LensAttention in your research, please cite this repository."
+title: "NEXUS: Long-Context MoE Architecture with LensAttention and Ultra-Compact Paged KV Cache"
+type: software
+authors:
+  - alias: "nttvn2k11"
+repository-code: "https://github.com/nttvn2k11/nexus-ngtantai"
+url: "https://github.com/nttvn2k11/nexus-ngtantai"
+license: MIT
+keywords:
+  - llm
+  - transformer
+  - attention
+  - lens-attention
+  - long-context
+  - kv-cache
+  - quantization
+  - nf2
+  - gqa
+  - mixture-of-experts
+  - moe
+  - pytorch
+  - rust
+  - gguf
+  - edge-ai
+  - vietnamese-llm

@@ -120,7 +120,11 @@ def build_fast_optimizer(
     kwargs: dict[str, Any] = {}
     if device.type == "cuda":
         kwargs["fused"] = True
+        try:
+            return torch.optim.AdamW(param_groups, **kwargs)
+        except (TypeError, RuntimeError):
+            kwargs.pop("fused", None)
     try:
-        return torch.optim.AdamW(param_groups, **kwargs)
+        return torch.optim.AdamW(param_groups, foreach=True)
     except (TypeError, RuntimeError):
         return torch.optim.AdamW(param_groups)

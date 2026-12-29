@@ -260,23 +260,28 @@ class StandaloneLensAttention(nn.Module):
         total_len = k_exp.size(2)
         if self.recency is not None:
             q_start = total_len - seq_len
-            q_pos = torch.arange(q_start, total_len, device=q.device)
-            k_pos = torch.arange(0, total_len, device=q.device)
-            bias = self.recency.bias(q_pos, k_pos, dtype=q.dtype)
-            if is_causal and seq_len > 1:
-                causal = torch.triu(
-                    torch.full((seq_len, total_len), float("-inf"), device=q.device, dtype=q.dtype),
-                    diagonal=q_start + 1,
+            if seq_len == 1 and total_len > 4096:
+                attn_out = self._tiled_recency_decode(q, k_exp, v_exp, q_start, scale)
+            else:
+                q_pos = torch.arange(q_start, total_len, device=q.device)
+                k_pos = torch.arange(0, total_len, device=q.device)
+                bias = self.recency.bias(q_pos, k_pos, dtype=q.dtype)
+                if is_causal and seq_len > 1:
+                    causal = torch.triu(
+                        torch.full(
+                            (seq_len, total_len), float("-inf"), device=q.device, dtype=q.dtype
+                        ),
+                        diagonal=q_start + 1,
+                    )
+                    bias = bias + causal.view(1, 1, seq_len, total_len)
+                attn_out = F.scaled_dot_product_attention(
+                    q,
+                    k_exp,
+                    v_exp,
+                    attn_mask=bias,
+                    dropout_p=self.dropout if self.training else 0.0,
+                    scale=scale,
                 )
-                bias = bias + causal.view(1, 1, seq_len, total_len)
-            attn_out = F.scaled_dot_product_attention(
-                q,
-                k_exp,
-                v_exp,
-                attn_mask=bias,
-                dropout_p=self.dropout if self.training else 0.0,
-                scale=scale,
-            )
         else:
             use_native_causal = is_causal and past_kv is None
             attn_out = F.scaled_dot_product_attention(
@@ -290,6 +295,45 @@ class StandaloneLensAttention(nn.Module):
 
         out = attn_out.transpose(1, 2).contiguous().view(batch, seq_len, q_dim)
         return self.o_proj(out), present_kv
+
+    def _tiled_recency_decode(
+        self,
+        q: torch.Tensor,
+        k: torch.Tensor,
+        v: torch.Tensor,
+        q_pos: int,
+        scale: float,
+        chunk_size: int = 4096,
+    ) -> torch.Tensor:
+        """Online-softmax tiled decode avoiding full ``(1, H, 1, S_k)`` bias allocation."""
+        assert self.recency is not None
+        batch, heads, _, head_dim = q.shape
+        total_len = k.size(2)
+        rates = self.recency.rates().to(device=q.device, dtype=torch.float32).view(1, heads, 1, 1)
+
+        m_i = torch.full((batch, heads, 1, 1), float("-inf"), device=q.device, dtype=torch.float32)
+        l_i = torch.zeros((batch, heads, 1, 1), device=q.device, dtype=torch.float32)
+        acc = torch.zeros((batch, heads, 1, head_dim), device=q.device, dtype=torch.float32)
+
+        q_f = q.float() * scale
+        for start in range(0, total_len, chunk_size):
+            end = min(start + chunk_size, total_len)
+            k_c = k[:, :, start:end, :].float()
+            v_c = v[:, :, start:end, :].float()
+            scores = q_f @ k_c.transpose(-2, -1)
+            k_pos = torch.arange(start, end, device=q.device, dtype=torch.float32)
+            dist = (float(q_pos) - k_pos).clamp_min_(0.0).log1p_().view(1, 1, 1, -1)
+            scores = scores - rates * dist
+
+            m_c = scores.amax(dim=-1, keepdim=True)
+            m_new = torch.maximum(m_i, m_c)
+            alpha = torch.exp(m_i - m_new)
+            p_c = torch.exp(scores - m_new)
+            l_i = l_i * alpha + p_c.sum(dim=-1, keepdim=True)
+            acc = acc * alpha + p_c @ v_c
+            m_i = m_new
+
+        return (acc / l_i.clamp_min(1e-12)).to(dtype=q.dtype)
 
 
 def count_extra_lens_params(module: StandaloneLensAttention) -> int:

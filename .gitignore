@@ -24,6 +24,7 @@ benchmark_artifacts/
 profile_artifacts/
 *.gguf
 model-nexus/nexus-engine/target/
+**/target/
 model-nexus/nexus-engine/dist/
 model-nexus/nexus-engine/.k2p-work/
 .tmp_*

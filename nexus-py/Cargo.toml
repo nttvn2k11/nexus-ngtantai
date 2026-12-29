@@ -1,0 +1,20 @@
+[package]
+name = "nexus-py"
+version = "0.1.0"
+edition = "2021"
+description = "PyO3 bindings exposing NEXUS Rust training and compute kernels to Python"
+license = "MIT"
+
+[lib]
+name = "nexus_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.24", features = ["extension-module"] }
+nexus-rust-trainer = { path = "../rust-trainer" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

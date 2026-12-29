@@ -9,9 +9,23 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 
 from model.config import ModelConfig
+
+_SAFETENSORS_DTYPE_MAP: dict[str, tuple[torch.dtype, int]] = {
+    "BOOL": (torch.bool, 1),
+    "U8": (torch.uint8, 1),
+    "I8": (torch.int8, 1),
+    "I16": (torch.int16, 2),
+    "F16": (torch.float16, 2),
+    "BF16": (torch.bfloat16, 2),
+    "I32": (torch.int32, 4),
+    "F32": (torch.float32, 4),
+    "I64": (torch.int64, 8),
+    "F64": (torch.float64, 8),
+}
 
 
 @dataclass(frozen=True)
@@ -52,9 +66,14 @@ def _strided_columns(
     source_key: str,
     columns: int,
 ) -> bytes:
-    """Bytes of the first ``columns`` columns (row-major safetensors layout)."""
+    """Bytes of the first ``columns`` columns (row-major safetensors layout).
 
-    tensor = load_file(str(path))[source_key]
+    Uses ``safe_open`` so only ``source_key`` is read instead of loading the
+    entire safetensors checkpoint into RAM.
+    """
+
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        tensor = handle.get_tensor(source_key)
     return tensor[:, :columns].contiguous().view(torch.uint8).numpy().tobytes()
 
 
@@ -79,8 +98,7 @@ def _plan_additions(
     shared_expert_intermediate_size: int | None,
     route_bias_enable: bool,
 ) -> tuple[list[_Addition], list[str]]:
-    source = load_file(str(path))
-    hidden = int(source["model.embed_tokens.weight"].shape[1])
+    hidden = int(tensors["model.embed_tokens.weight"]["shape"][1])
     additions: list[_Addition] = []
     dropped: list[str] = []
 
@@ -115,16 +133,16 @@ def _plan_additions(
                     )
                 )
         if shared_expert_intermediate_size:
-            dense_intermediate = int(source[dense_keys[0]].shape[0])
+            dense_intermediate = int(tensors[dense_keys[0]]["shape"][0])
             if shared_expert_intermediate_size > dense_intermediate:
                 raise ValueError(
                     f"shared_expert_intermediate_size ({shared_expert_intermediate_size}) "
                     f"exceeds source intermediate_size ({dense_intermediate})"
                 )
-            itemsize = source[dense_keys[0]].element_size()
+            _, itemsize = _SAFETENSORS_DTYPE_MAP[tensors[dense_keys[0]]["dtype"]]
             for name in ("gate", "up"):
                 dense_key = f"{prefix}{name}_proj.weight"
-                row_bytes = int(source[dense_key].shape[1]) * itemsize
+                row_bytes = int(tensors[dense_key]["shape"][1]) * itemsize
                 additions.append(
                     _Addition(
                         key=f"{prefix}shared_expert.{name}_proj.weight",
@@ -143,7 +161,7 @@ def _plan_additions(
                     shape=(hidden, shared_expert_intermediate_size),
                 )
             )
-        embed_dtype = source["model.embed_tokens.weight"].dtype
+        embed_dtype, _ = _SAFETENSORS_DTYPE_MAP[tensors["model.embed_tokens.weight"]["dtype"]]
         additions.append(
             _Addition(
                 key=f"{prefix}expert_prototypes",

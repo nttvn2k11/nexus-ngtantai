@@ -12,6 +12,11 @@ crate-type = ["cdylib"]
 [dependencies]
 pyo3 = { version = "0.24", features = ["extension-module"] }
 nexus-rust-trainer = { path = "../rust-trainer" }
+nexus = { path = "../model-nexus/nexus-engine/rust", optional = true }
+
+[features]
+default = []
+engine = ["dep:nexus"]
 
 [profile.release]
 opt-level = 3

@@ -6,6 +6,8 @@
 use nexus_rust_trainer::attention_lens::AttentionLens;
 use nexus_rust_trainer::checkpoint::{load_checkpoint, save_checkpoint};
 use nexus_rust_trainer::config::{ModelConfig, TrainConfig};
+use nexus_rust_trainer::dataset::ByteDataset;
+use nexus_rust_trainer::nextgen::NextGenConfig;
 use nexus_rust_trainer::optimizer::cosine_lr;
 use nexus_rust_trainer::tensor::{
     cross_entropy_loss_and_grad, matmul_ab_t, rms_norm_forward, Tensor,
@@ -374,9 +376,120 @@ fn py_cosine_lr(step: usize, train_cfg: &PyTrainConfig) -> f32 {
     cosine_lr(step, &train_cfg.inner)
 }
 
+#[pyclass(name = "ByteDataset", module = "nexus_rs")]
+pub struct PyByteDataset {
+    inner: ByteDataset,
+}
+
+#[pymethods]
+impl PyByteDataset {
+    #[staticmethod]
+    fn from_file(path: &str, vocab_size: usize) -> PyResult<Self> {
+        let inner = ByteDataset::from_file(path, vocab_size)
+            .map_err(|e| PyIOError::new_err(format!("failed to load dataset: {e}")))?;
+        Ok(Self { inner })
+    }
+
+    #[staticmethod]
+    fn from_synthetic(length: usize, vocab_size: usize) -> Self {
+        Self {
+            inner: ByteDataset::from_synthetic(length, vocab_size),
+        }
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    fn next_batch(&mut self, seq_len: usize) -> PyResult<(Vec<usize>, Vec<usize>)> {
+        if self.inner.len() < 2 {
+            return Err(PyValueError::new_err("dataset must have at least 2 tokens"));
+        }
+        let mut inputs = Vec::with_capacity(seq_len);
+        let mut targets = Vec::with_capacity(seq_len);
+        self.inner.next_batch(seq_len, &mut inputs, &mut targets);
+        Ok((inputs, targets))
+    }
+}
+
+#[pyclass(name = "NextGenConfig", module = "nexus_rs")]
+#[derive(Clone, Debug)]
+pub struct PyNextGenConfig {
+    inner: NextGenConfig,
+}
+
+#[pymethods]
+impl PyNextGenConfig {
+    #[new]
+    #[pyo3(signature = (
+        vocab_size=256,
+        d_model=64,
+        n_layers=12,
+        n_heads=4,
+        n_kv_heads=2,
+        head_dim=16,
+        d_ff=128,
+        max_ctx=256,
+        attn_every=3,
+        use_qk_norm=true,
+        use_mtp_head=true
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        vocab_size: usize,
+        d_model: usize,
+        n_layers: usize,
+        n_heads: usize,
+        n_kv_heads: usize,
+        head_dim: usize,
+        d_ff: usize,
+        max_ctx: usize,
+        attn_every: usize,
+        use_qk_norm: bool,
+        use_mtp_head: bool,
+    ) -> Self {
+        Self {
+            inner: NextGenConfig {
+                vocab_size,
+                d_model,
+                n_layers,
+                n_heads,
+                n_kv_heads,
+                head_dim,
+                d_ff,
+                max_ctx,
+                attn_every,
+                use_qk_norm,
+                use_mtp_head,
+            },
+        }
+    }
+
+    fn is_attention_layer(&self, layer_idx: usize) -> bool {
+        self.inner.is_attention_layer(layer_idx)
+    }
+
+    fn attention_layer_count(&self) -> usize {
+        self.inner.attention_layer_count()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("{:?}", self.inner)
+    }
+}
+
 #[pyfunction]
 fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[pyfunction]
+fn has_engine_feature() -> bool {
+    cfg!(feature = "engine")
 }
 
 #[pymodule]
@@ -386,10 +499,13 @@ fn nexus_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyStepMetrics>()?;
     m.add_class::<PyTrainer>()?;
     m.add_class::<PyAttentionLens>()?;
+    m.add_class::<PyByteDataset>()?;
+    m.add_class::<PyNextGenConfig>()?;
     m.add_function(wrap_pyfunction!(py_matmul_ab_t, m)?)?;
     m.add_function(wrap_pyfunction!(rms_norm, m)?)?;
     m.add_function(wrap_pyfunction!(cross_entropy_loss, m)?)?;
     m.add_function(wrap_pyfunction!(py_cosine_lr, m)?)?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
+    m.add_function(wrap_pyfunction!(has_engine_feature, m)?)?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 # NEXUS `LensAttention`: Technical Report
 
-> Status: **Template / Unbenchmarked on GPU**. All empirical result cells are marked `[TODO: Run on Kaggle]` until reproduced on named hardware.
+> Status: **CPU-benchmarked / GPU runs pending**. All GPU empirical result cells are labeled `NOT MEASURED` until executed on CUDA hardware.
 
 ## Abstract
 
@@ -74,21 +74,31 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
 
 | Variant | Extra Params | Eval Loss | PPL | KV Bytes/tok | Peak VRAM (MB) | Prefill (tok/s) | Decode (tok/s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (GQA) | 0 | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| `nexus_no_prior` | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| `nexus_full` | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| `baseline` (GQA) | 0 | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| `nexus_no_prior` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| `nexus_full` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 
 ### 4.2 Needle-in-a-Haystack (`benchmarks/eval_niah.py`)
 
 | Context Length | 0% | 25% | 50% | 75% | 100% |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| 16K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| 32K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| 64K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
-| 131K | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] | [TODO: Run on Kaggle] |
+| 4K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 16K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 32K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 64K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 131K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 
 Heatmap output path: `benchmarks/results/niah_heatmap.png`.
+
+### 4.3 Local CPU Dry-Run Reference (`BENCHMARKED`, synthetic inputs)
+
+Executed on CPU (no CUDA GPU available in this environment) to verify reproducibility before running `benchmarks/run_kaggle_todos.sh` on Kaggle:
+
+| Variant | Extra Params | Loss | PPL | KV Bytes/tok | Peak Mem (MB) | Prefill (tok/s) | Decode (tok/s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` | 0 | 74.3478 | 485165195.41 | 256.0 | 403.7 | 13,551.8 | 352.0 |
+| `nexus_no_prior` | 680 | 74.0205 | 485165195.41 | 256.0 | 405.6 | 8,840.1 | 328.5 |
+| `nexus_full` | 720 | 74.0188 | 485165195.41 | 256.0 | 406.5 | 9,601.3 | 405.9 |
 
 ## 5. Limitations
 

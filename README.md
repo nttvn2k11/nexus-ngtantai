@@ -114,7 +114,7 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus bench
 
 ### GPU Ablation & NIAH
 
-Full GPU ablation (`eval_ablation.py`) and long-context NIAH (`4K → 131K`) result tables are maintained as `[TODO: Run on Kaggle]` in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+Full GPU ablation (`eval_ablation.py`) and long-context NIAH (`4K → 131K`) result tables are labeled `NOT MEASURED` in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
 
 ![NEXUS NIAH Heatmap](benchmarks/results/niah_heatmap.png)
 
@@ -141,7 +141,7 @@ Every table in this repository uses one of three labels:
 
 - **`BENCHMARKED`** — measured on named hardware with a reproducible command.
 - **`ESTIMATED`** — derived analytically from architecture parameters (e.g., `nexus mem`).
-- **`NOT MEASURED`** — awaiting hardware execution (`[TODO: Run on Kaggle]`).
+- **`NOT MEASURED`** — awaiting hardware execution.
 
 ## Known Limitations
 

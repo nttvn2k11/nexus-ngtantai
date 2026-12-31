@@ -1,3 +1,4 @@
+#![allow(unexpected_cfgs)]
 //! Optional backend adapters for `burn` and `candle-core`.
 //!
 //! Enable via Cargo features:
@@ -8,6 +9,7 @@
 
 /// Returns the list of compiled-in ML framework backends.
 pub fn available_backends() -> Vec<&'static str> {
+    #[allow(unused_mut)]
     let mut out = vec!["nexus-native (matrixmultiply + rayon)"];
     #[cfg(feature = "burn-backend")]
     out.push("burn (0.16.1, ndarray + autodiff)");

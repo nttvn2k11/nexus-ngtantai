@@ -24,9 +24,3 @@ rayon = "1.12.0"
 default = []
 # burn-backend = ["dep:burn"]
 # candle-backend = ["dep:candle-core"]
-
-[profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = "abort"

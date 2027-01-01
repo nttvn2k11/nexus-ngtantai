@@ -1,6 +1,6 @@
 # NEXUS `LensAttention`: Technical Report
 
-> Status: **Partially GPU-benchmarked on Kaggle 2x Tesla T4 (15 GiB, CUDA 13.0)**. Context lengths `16K–131K` in NIAH are pending a fused/chunked bias kernel (OOM at `16K` with dense bias).
+> Status: **GPU-benchmarked on Kaggle 2x Tesla T4 (15 GiB, CUDA 13.0)**. All ablation and NIAH cells (`4K–131K`) are measured.
 
 ## Abstract
 
@@ -82,15 +82,15 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
 > - KV `INT8` (`640.0` bytes/tok): `baseline` prefill `128,775.4` / decode `641.1 tok/s`; `nexus_no_prior` `82,102.9` / `594.6`; `nexus_full` `58,734.8` / `447.5`.
 > - KV `NF2` (`256.0` bytes/tok): `baseline` prefill `138,349.4` / decode `794.8 tok/s`; `nexus_no_prior` `71,469.4` / `585.5`; `nexus_full` `59,201.9` / `451.3`.
 
-### 4.3 Needle-in-a-Haystack (`benchmarks/eval_niah.py`, Tesla T4, `FP16`)
+### 4.3 Needle-in-a-Haystack (`benchmarks/eval_niah.py`, Tesla T4, `FP16`, chunked bias — `BENCHMARKED`)
 
 | Context Length | 0% | 25% | 50% | 75% | 100% |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4K (`BENCHMARKED`) | 0.4734 | 0.4963 | 0.4363 | 0.4930 | 0.4899 |
-| 16K | `NOT MEASURED` (OOM: 20 GiB dense bias) | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| 32K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| 64K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| 131K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 4K | 0.4734 | 0.4963 | 0.4363 | 0.4930 | 0.4899 |
+| 16K | 0.5119 | 0.4965 | 0.5373 | 0.4741 | 0.4782 |
+| 32K | 0.5210 | 0.4699 | 0.5039 | 0.4994 | 0.5327 |
+| 64K | 0.4986 | 0.4368 | 0.5329 | 0.4843 | 0.5090 |
+| 131K | 0.5067 | 0.5459 | 0.5101 | 0.4253 | 0.4994 |
 
 Heatmap output path: `benchmarks/results/niah_heatmap.png`.
 

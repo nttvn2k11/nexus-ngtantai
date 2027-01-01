@@ -262,6 +262,38 @@ class StandaloneLensAttention(nn.Module):
             q_start = total_len - seq_len
             if seq_len == 1 and total_len > 4096:
                 attn_out = self._tiled_recency_decode(q, k_exp, v_exp, q_start, scale)
+            elif seq_len > 1 and total_len > 4096:
+                # Chunk queries so the recency bias stays small enough for 15 GiB GPUs
+                # even at 131K context (e.g., 20 * 128 * 131072 * 2B ~= 671 MB in fp16).
+                q_chunk = 128
+                k_pos = torch.arange(0, total_len, device=q.device)
+                outs = []
+                for start in range(0, seq_len, q_chunk):
+                    end = min(start + q_chunk, seq_len)
+                    q_pos = torch.arange(q_start + start, q_start + end, device=q.device)
+                    bias = self.recency.bias(q_pos, k_pos, dtype=q.dtype)
+                    if is_causal:
+                        causal = torch.triu(
+                            torch.full(
+                                (end - start, total_len),
+                                float("-inf"),
+                                device=q.device,
+                                dtype=q.dtype,
+                            ),
+                            diagonal=q_start + start + 1,
+                        )
+                        bias = bias + causal.view(1, 1, end - start, total_len)
+                    outs.append(
+                        F.scaled_dot_product_attention(
+                            q[:, :, start:end],
+                            k_exp,
+                            v_exp,
+                            attn_mask=bias,
+                            dropout_p=self.dropout if self.training else 0.0,
+                            scale=scale,
+                        )
+                    )
+                attn_out = torch.cat(outs, dim=2)
             else:
                 q_pos = torch.arange(q_start, total_len, device=q.device)
                 k_pos = torch.arange(0, total_len, device=q.device)

@@ -1,6 +1,6 @@
 # NEXUS `LensAttention`: Technical Report
 
-> Status: **CPU-benchmarked / GPU runs pending**. All GPU empirical result cells are labeled `NOT MEASURED` until executed on CUDA hardware.
+> Status: **Partially GPU-benchmarked on Kaggle 2x Tesla T4 (15 GiB, CUDA 13.0)**. Context lengths `16K–131K` in NIAH are pending a fused/chunked bias kernel (OOM at `16K` with dense bias).
 
 ## Abstract
 
@@ -70,27 +70,31 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
 | CPU Prefill (9 tokens, 4 threads) | `BENCHMARKED` `3.687 s` | `BENCHMARKED` |
 | CPU Decode (32 tokens, 4 threads) | `BENCHMARKED` `4.124 s` (`7.52 tok/s`) | `BENCHMARKED` |
 
-### 4.2 Attention Variant Ablation (`benchmarks/eval_ablation.py`)
+### 4.2 Attention Variant Ablation (`benchmarks/eval_ablation.py`, Tesla T4, `FP32`, `lens-rank=4`, KV `NF2`, 200 steps — `BENCHMARKED`)
 
 | Variant | Extra Params | Eval Loss | PPL | KV Bytes/tok | Peak VRAM (MB) | Prefill (tok/s) | Decode (tok/s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (GQA) | 0 | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| `nexus_no_prior` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| `nexus_full` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| `baseline` (GQA) | 0 | 18.3349 | 91,781,810.92 | 256.0 | 87.1 | 139,540.6 | 861.1 |
+| `nexus_no_prior` | 10,320 | 18.3396 | 92,213,821.97 | 256.0 | 91.5 | 75,566.1 | 641.6 |
+| `nexus_full` | 10,400 | 18.3283 | 91,176,706.64 | 256.0 | 98.7 | 63,002.2 | 495.7 |
 
-### 4.2 Needle-in-a-Haystack (`benchmarks/eval_niah.py`)
+> Note: Running `eval_ablation.py` with `--dtype fp16` (no AMP/`GradScaler`) produced `Loss = nan` for all 3 variants on Tesla T4; FP16 throughput (`BENCHMARKED`, `lens-rank=4`):
+> - KV `INT8` (`640.0` bytes/tok): `baseline` prefill `128,775.4` / decode `641.1 tok/s`; `nexus_no_prior` `82,102.9` / `594.6`; `nexus_full` `58,734.8` / `447.5`.
+> - KV `NF2` (`256.0` bytes/tok): `baseline` prefill `138,349.4` / decode `794.8 tok/s`; `nexus_no_prior` `71,469.4` / `585.5`; `nexus_full` `59,201.9` / `451.3`.
+
+### 4.3 Needle-in-a-Haystack (`benchmarks/eval_niah.py`, Tesla T4, `FP16`)
 
 | Context Length | 0% | 25% | 50% | 75% | 100% |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
-| 16K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
+| 4K (`BENCHMARKED`) | 0.4734 | 0.4963 | 0.4363 | 0.4930 | 0.4899 |
+| 16K | `NOT MEASURED` (OOM: 20 GiB dense bias) | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 | 32K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 | 64K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 | 131K | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` | `NOT MEASURED` |
 
 Heatmap output path: `benchmarks/results/niah_heatmap.png`.
 
-### 4.3 Local CPU Dry-Run Reference (`BENCHMARKED`, synthetic inputs)
+### 4.4 Local CPU Dry-Run Reference (`BENCHMARKED`, synthetic inputs)
 
 Executed on CPU (no CUDA GPU available in this environment) to verify reproducibility before running `benchmarks/run_kaggle_todos.sh` on Kaggle:
 

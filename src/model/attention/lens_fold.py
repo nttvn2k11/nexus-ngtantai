@@ -176,9 +176,8 @@ class _LensFoldMixin(_AttentionMixinState):
             else torch.sigmoid(self.lens_gate.to(device=device, dtype=torch.float32))
         )
         if self.key_lens is not None:
-            lens = self.key_lens.to(device=device, dtype=dtype)
             if gate is None and temperature is None:
-                return lens, None, None
+                return self.key_lens.to(device=device, dtype=dtype), None, None
             lens_f = self.key_lens.to(device=device, dtype=torch.float32)
             combined = (
                 lens_f.clone()
@@ -191,14 +190,13 @@ class _LensFoldMixin(_AttentionMixinState):
                 combined.mul_(temperature.view(-1, 1, 1))
             return combined.to(dtype=dtype), None, None
         if self.lens_down is not None and self.lens_up is not None:
-            down = self.lens_down.to(dtype=dtype, device=device)
-            up = self.lens_up.to(dtype=dtype, device=device)
-            if torch.count_nonzero(up) == 0:
+            if torch.count_nonzero(self.lens_up) == 0:
                 return (
                     None,
                     None,
                     None if temperature is None else temperature.to(dtype=dtype).view(1, -1, 1, 1),
                 )
+            down = self.lens_down.to(dtype=dtype, device=device)
             if temperature is not None and gate is not None:
                 outer = (gate * temperature).view(-1, 1, 1)
             elif temperature is not None:
@@ -208,7 +206,7 @@ class _LensFoldMixin(_AttentionMixinState):
             else:
                 outer = None
             if outer is None:
-                return down, up, None
+                return down, self.lens_up.to(dtype=dtype, device=device), None
             up_eff = (self.lens_up.to(device=device, dtype=torch.float32) * outer).to(dtype=dtype)
             return (
                 down,

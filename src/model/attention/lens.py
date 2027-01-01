@@ -282,8 +282,11 @@ class LensAttention(_LensFoldMixin, _AttentionCore, nn.Module):
                 else:
                     assert folded is not None and folded_up is not None
                     correction = (query @ folded) @ folded_up
-                    query = query if base_scale is None else query * base_scale
-                    query = query + correction
+                    if base_scale is None:
+                        query = query + correction
+                    else:
+                        correction.addcmul_(query, base_scale)
+                        query = correction
                 if folded is None and folded_up is None and base_scale is not None:
                     query = query * base_scale
             else:

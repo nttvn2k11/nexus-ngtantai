@@ -151,10 +151,25 @@ def _peak_mem_mb(device: torch.device) -> float:
 
 
 def _make_synthetic_batch(
-    batch_size: int, seq_len: int, vocab_size: int, seed: int, device: torch.device
+    batch_size: int,
+    seq_len: int,
+    vocab_size: int,
+    seed: int,
+    device: torch.device,
+    *,
+    structured: bool = True,
 ) -> torch.Tensor:
     gen = torch.Generator(device="cpu").manual_seed(seed)
-    tokens = torch.randint(0, vocab_size, (batch_size, seq_len), generator=gen, dtype=torch.long)
+    if not structured or seq_len < 4:
+        tokens = torch.randint(
+            0, vocab_size, (batch_size, seq_len), generator=gen, dtype=torch.long
+        )
+        return tokens.to(device)
+    # Induction / repeat-pattern task: first half is random tokens, second half repeats it.
+    half = seq_len // 2
+    prefix = torch.randint(0, vocab_size, (batch_size, half), generator=gen, dtype=torch.long)
+    rem = seq_len - half
+    tokens = torch.cat([prefix, prefix[:, :rem]], dim=1)
     return tokens.to(device)
 
 
@@ -206,10 +221,16 @@ def run_variant(
     )
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    structured = not args.random_data
     model.train()
     for step in range(args.train_steps):
         batch = _make_synthetic_batch(
-            args.batch_size, args.seq_len, args.vocab_size, args.seed + step, device
+            args.batch_size,
+            args.seq_len,
+            args.vocab_size,
+            args.seed + step,
+            device,
+            structured=structured,
         )
         logits, _ = model(batch[:, :-1])
         loss = F.cross_entropy(
@@ -221,7 +242,12 @@ def run_variant(
 
     model.eval()
     eval_batch = _make_synthetic_batch(
-        args.batch_size, args.seq_len, args.vocab_size, args.seed + 10_000, device
+        args.batch_size,
+        args.seq_len,
+        args.vocab_size,
+        args.seed + 10_000,
+        device,
+        structured=structured,
     )
     with torch.no_grad():
         logits, kvs = model(eval_batch[:, :-1], use_cache=True)
@@ -237,10 +263,17 @@ def run_variant(
     kv_bytes = _quantized_kv_bytes(kvs, args.quantize_kv)
     kv_bytes_per_token = kv_bytes / float(args.batch_size * seq_cached)
 
-    # Prefill throughput
+    # Prefill throughput (with 1 warmup pass to avoid first-call allocation jitter)
     prefill_inp = _make_synthetic_batch(
-        args.batch_size, args.seq_len, args.vocab_size, args.seed + 20_000, device
+        args.batch_size,
+        args.seq_len,
+        args.vocab_size,
+        args.seed + 20_000,
+        device,
+        structured=structured,
     )
+    with torch.no_grad():
+        model(prefill_inp, use_cache=True)
     _sync(device)
     t0 = time.perf_counter()
     with torch.no_grad():
@@ -249,8 +282,10 @@ def run_variant(
     prefill_dt = max(time.perf_counter() - t0, 1e-6)
     prefill_tok_per_s = float(args.batch_size * args.seq_len) / prefill_dt
 
-    # Decode throughput
+    # Decode throughput (with 1 warmup step)
     next_tok = prefill_inp[:, -1:]
+    with torch.no_grad():
+        _, _ = model(next_tok, past_kvs=past_kvs, use_cache=True)
     _sync(device)
     t1 = time.perf_counter()
     with torch.no_grad():
@@ -311,6 +346,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--train-steps", type=int, default=5)
     p.add_argument("--decode-steps", type=int, default=16)
     p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument(
+        "--random-data",
+        action="store_true",
+        help="Use pure uniform random tokens instead of the default repeat-pattern induction task.",
+    )
     p.add_argument("--out-dir", type=Path, default=Path("benchmarks/results"))
     return p.parse_args()
 

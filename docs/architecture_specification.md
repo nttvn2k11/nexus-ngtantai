@@ -74,7 +74,10 @@ versus the baseline).
 
 | Variant | Hardware | Command | Measured result |
 | --- | --- | --- | --- |
-| None | — | — | NOT MEASURED |
+| Dense + dense KV (`recency=log_distance`) | CPU (`torch 2.13.0+cpu`, 4 threads, `python 3.14.4`) | `PYTHONPATH=src python3 -m tools.benchmark_engine --device cpu --dtype float32 --hidden 128 --layers 4 --heads 4 --kv-heads 2 --head-dim 32 --intermediate 256 --vocab 1024 --experts 1 --context 512 --prompt-tokens 128 --new-tokens 32 --batch 1 --repeats 3 --recency log_distance --json` | **BENCHMARKED**: TTFT `9.22 ms`, throughput `198.05 tok/s`, decode `203.48 tok/s`, peak `267.11 MB` |
+| Dense + dense KV (`recency=none`) | CPU (`torch 2.13.0+cpu`, 4 threads, `python 3.14.4`) | `PYTHONPATH=src python3 -m tools.benchmark_engine --device cpu --dtype float32 --hidden 128 --layers 4 --heads 4 --kv-heads 2 --head-dim 32 --intermediate 256 --vocab 1024 --experts 1 --context 512 --prompt-tokens 128 --new-tokens 32 --batch 1 --repeats 3 --recency none --json` | **BENCHMARKED**: TTFT `9.10 ms`, throughput `221.14 tok/s`, decode `229.71 tok/s`, peak `267.32 MB` |
+| Dense + paged KV (`recency=log_distance`) | CPU (`torch 2.13.0+cpu`, 4 threads, `python 3.14.4`) | `PYTHONPATH=src python3 -m tools.benchmark_engine --device cpu --dtype float32 --hidden 128 --layers 4 --heads 4 --kv-heads 2 --head-dim 32 --intermediate 256 --vocab 1024 --experts 1 --context 512 --prompt-tokens 128 --new-tokens 32 --batch 1 --repeats 3 --paged --recency log_distance --json` | **BENCHMARKED**: TTFT `10.74 ms`, throughput `154.57 tok/s`, decode `157.94 tok/s`, peak `268.43 MB` |
+| MoE (`experts=4, top_k=2`) + paged KV | CPU (`torch 2.13.0+cpu`, 4 threads, `python 3.14.4`) | `PYTHONPATH=src python3 -m tools.benchmark_engine --device cpu --dtype float32 --hidden 128 --layers 4 --heads 4 --kv-heads 2 --head-dim 32 --intermediate 256 --vocab 1024 --experts 4 --top-k 2 --context 512 --prompt-tokens 128 --new-tokens 32 --batch 1 --repeats 3 --paged --recency log_distance --json` | **BENCHMARKED**: TTFT `14.10 ms`, throughput `132.94 tok/s`, decode `137.46 tok/s`, peak `313.99 MB` |
 
 ### 3.3 End-to-end inference benchmark
 
@@ -114,6 +117,6 @@ invalid configuration fails at load time rather than during training.
 
 ## 6. Open Questions
 
-- No throughput measurement (`BENCHMARKED`) exists for any variant.
+- No GPU throughput measurement (`BENCHMARKED`) exists for the full-scale engine variants in Section 3.2 (CPU random-model baselines are recorded above).
 - Decode FLOPs budget is only `ESTIMATED` from `decode_flops_per_token`.
 - Vietnamese tokenizer tokens/second has not been compared against a baseline.

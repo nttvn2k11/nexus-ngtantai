@@ -25,6 +25,7 @@ class _QuantizedCacheKwargs(TypedDict):
     scale_group_size: int
     cross_layer_mode: str
     sliding_window: int | None
+    use_hadamard: bool
 
 
 class _QuantizedStateMixin(_QuantizedCodecMixin):
@@ -47,6 +48,7 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
         tile_tokens: int = _PAGED_TILE_TOKENS,
         latent_width: int | None = None,
         decoupled_width: int | None = None,
+        use_hadamard: bool = False,
     ) -> None:
         if mode is not None:
             quantization = mode
@@ -107,6 +109,11 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
         self.quantization_mode = normalized
         self._values_per_byte = {"int8": 1, "fp8": 1, "fp4": 2, "fp2": 4}[normalized]
         self._scale_dtype = torch.float16
+        if use_hadamard and (head_dimension <= 0 or (head_dimension & (head_dimension - 1)) != 0):
+            raise ValueError(
+                f"use_hadamard=True requires power-of-2 head_dimension, got {head_dimension}"
+            )
+        self.use_hadamard = bool(use_hadamard)
         self.scale_group_size = scale_group_size
         self.cross_layer_mode = cross_layer_mode
         self.sliding_window = sliding_window
@@ -142,6 +149,7 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
             "scale_group_size": self.scale_group_size,
             "cross_layer_mode": self.cross_layer_mode,
             "sliding_window": self.sliding_window,
+            "use_hadamard": self.use_hadamard,
         }
         self._latent_cache = (
             type(self)(**common, head_dimension=self.latent_width),

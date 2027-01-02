@@ -82,7 +82,21 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus`:
 > - KV `INT8` (`640.0` bytes/tok): `baseline` prefill `128,775.4` / decode `641.1 tok/s`; `nexus_no_prior` `82,102.9` / `594.6`; `nexus_full` `58,734.8` / `447.5`.
 > - KV `NF2` (`256.0` bytes/tok): `baseline` prefill `138,349.4` / decode `794.8 tok/s`; `nexus_no_prior` `71,469.4` / `585.5`; `nexus_full` `59,201.9` / `451.3`.
 
+#### 4.2.1 Multi-Seed Byte-Level Corpus Ablation with AMP FP16 (`BENCHMARKED`)
+
+Command (Tesla T4, `FP16` with AMP/`GradScaler`, `--corpus-path README.md`, `--seeds 42,43,44`, `--train-steps 1000`, `--lens-rank 4`, `--quantize-kv nf2`):
+
+| Variant | Extra Params | Loss (mean ± std) | PPL (mean) | KV Bytes/tok | Peak Mem (MB) | Prefill (tok/s) | Decode (tok/s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` | 0 | 3.3380 ± 0.1447 | 28.36 | 256.0 | 68.0 | 107,781.7 | 766.8 |
+| `nexus_no_prior` | 10,320 | 3.4079 ± 0.1911 | 30.58 | 256.0 | 68.2 | 63,874.2 | 559.1 |
+| `nexus_full` | 10,400 | 3.3919 ± 0.2080 | 30.16 | 256.0 | 70.8 | 50,821.9 | 440.5 |
+
+> Takeaway: AMP completely resolves the earlier `fp16` `NaN` issue. Across 3 seeds on the small `README.md` byte-level corpus, all three variants have overlapping `mean ± std` loss intervals (no statistically significant winner yet), while adding the log-distance recency prior slightly improves `nexus_full` over `nexus_no_prior` (`3.3919` vs `3.4079`). Larger multi-MB corpora and longer `--seq-len` are still needed to test long-context gains.
+
 ### 4.3 Needle-in-a-Haystack (`benchmarks/eval_niah.py`, Tesla T4, `FP16`, chunked bias — `BENCHMARKED`)
+
+> Note: This table was measured with an **untrained, randomly initialized** `StandaloneLensAttention` layer (`--init-mode random`). Because random Q/K/V/O projections produce outputs nearly orthogonal to the planted needle vector, cosine retrieval scores cluster around `0.50` (`cos_sim ≈ 0`). Treat this table as a **131K execution/memory stress check**, not trained retrieval accuracy. Re-run with `--init-mode identity` to verify deterministic needle-routing mechanics, or evaluate a trained checkpoint for real recall.
 
 | Context Length | 0% | 25% | 50% | 75% | 100% |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -104,8 +118,55 @@ Executed on CPU (no CUDA GPU available in this environment) to verify reproducib
 | `nexus_no_prior` | 680 | 74.0205 | 485165195.41 | 256.0 | 405.6 | 8,840.1 | 328.5 |
 | `nexus_full` | 720 | 74.0188 | 485165195.41 | 256.0 | 406.5 | 9,601.3 | 405.9 |
 
+### 4.5 Local CPU Verification & Component Benchmarks (`BENCHMARKED`)
+
+Environment: CPU (`torch 2.13.0+cpu`, `python 3.14.4`, Linux x86_64, 4 threads, ~2.4 GiB free RAM).
+
+#### 4.5.1 NIAH Deterministic Routing Check (`--init-mode identity`, `ctx=4096`)
+
+Command: `python3 benchmarks/eval_niah.py --device cpu --dtype fp32 --init-mode identity --max-ctx 4096`
+
+| Context Length | 0% | 25% | 50% | 75% | 100% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4K | 0.7447 | 0.7288 | 0.7179 | 0.6982 | 0.7106 |
+
+> Note: Compare with Section 4.3 (`--init-mode random`, ~0.50). Identity projections confirm deterministic needle routing across all depths.
+
+#### 4.5.2 Multi-Seed CPU Ablation on Docs Corpus (`51,128` bytes, `docs/*.md + README.md + AGENTS.md`)
+
+Command: `python3 benchmarks/eval_ablation.py --device cpu --dtype fp32 --corpus-path <docs_corpus.txt> --seeds 42,43,44 --hidden-size 128 --num-layers 2 --num-heads 4 --num-kv-heads 2 --head-dim 32 --lens-rank 4 --quantize-kv nf2 --batch-size 4 --seq-len 64 --train-steps 100 --decode-steps 16`
+
+| Variant | Extra Params | Loss (mean ± std) | PPL (mean) | KV Bytes/tok | Peak Mem (MB) | Prefill (tok/s) | Decode (tok/s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` | 0 | 8.8078 ± 0.3887 | 7050.45 | 96.0 | 421.1 | 102,726.9 | 3,404.3 |
+| `nexus_no_prior` | 2,056 | 7.9956 ± 0.4403 | 3176.38 | 96.0 | 421.1 | 77,868.8 | 2,393.9 |
+| `nexus_full` | 2,064 | 7.9855 ± 0.4412 | 3145.53 | 96.0 | 421.1 | 63,924.9 | 2,155.9 |
+
+#### 4.5.3 KV Cache Quantization Eval (`PYTHONPATH=src python3 -m tools.kv_cache_eval`)
+
+| Mode | B/tok (8 layers) | Gauss `out_cos` / `top1` | Outlier `out_cos` / `top1` / `kl` | Prefill / Decode (ms, `ctx=2048`) |
+| --- | ---: | ---: | ---: | ---: |
+| `bf16` | 8192 | 1.000 / 1.000 | 1.000 / 1.000 / 0.00003 | 5.92 / 13.32 |
+| `int8` | 4112 | 1.000 / 1.000 | 0.994 / 1.000 / 0.00093 | 13.32 / 17.81 |
+| `fp8` | 4112 | 1.000 / 1.000 | 1.000 / 0.875 / 0.00139 | 15.49 / 32.38 |
+| `fp4` | 2064 | 0.994 / 0.625 | 0.955 / 0.750 / 0.04139 | 35.21 / 36.24 |
+| `fp2` | 1040 | 0.836 / 0.125 | 0.372 / 0.000 / 0.57853 | — |
+
+#### 4.5.4 Tiled Paged Decode Sweep (`PYTHONPATH=src python3 -m tools.bench_paged_decode --device cpu --block-sizes 16,32,64 --context-lengths 1024,4096 --tile-tokens 0,2048`)
+
+| `tile_tokens` | `block_size` | `ctx=1024` (layer ms) | `ctx=4096` (layer ms) |
+| --- | ---: | ---: | ---: |
+| 0 (no tiling) | 16 | 18.039 | 58.415 |
+| 0 (no tiling) | 32 | 8.491 | 32.267 |
+| 0 (no tiling) | 64 | 4.762 | 18.123 |
+| 2048 | 16 | 2.831 | 23.964 |
+| 2048 | 32 | 3.222 | 28.356 |
+| 2048 | 64 | 2.853 | 26.635 |
+
+Core suite verification (`pytest tests/test_speculative.py tests/test_sparse_equivalence.py tests/test_ced.py tests/test_attention_lens_fold.py tests/test_core_invariants.py tests/test_kv_cache.py`): **118 passed in 10.27s**.
+
 ## 5. Limitations
 
 - **No custom FlashAttention tiling kernel for the log-distance bias:** The standalone benchmark materializes the `(1, H, S_q, S_k)` bias tensor when `use_recency=True`, which increases memory traffic at very long sequences compared to a fused kernel.
-- **Synthetic benchmark data:** `eval_ablation.py` and `eval_niah.py` use deterministic synthetic inputs for reproducibility and zero-download execution; real-corpus perplexity (e.g., Vietnamese/English web text) should be measured separately before claiming language-modeling quality gains.
-- **No GPU results recorded in this repo yet:** All tables above remain placeholders until executed on target hardware (e.g., Kaggle 2x T4).
+- **Synthetic / small-corpus benchmark data:** `eval_ablation.py` (when run without a large `--corpus-path`) and `eval_niah.py` use synthetic inputs for reproducibility and zero-download execution. The multi-seed AMP FP16 run on `README.md` shows overlapping loss intervals and lower throughput for `nexus_full` vs. `baseline` (`440.5` vs. `766.8` decode tok/s); larger multi-MB corpora (Vietnamese/English) and longer `--seq-len` are still required before claiming language-modeling quality gains.
+- **Untrained NIAH baseline:** The recorded Tesla T4 NIAH table (Section 4.3) used a randomly initialized layer and therefore measures long-context stability rather than learned retrieval accuracy.

@@ -5,6 +5,7 @@ Provides FP4/FP2 lookup tables, FP8 encoding, and encode/decode mixins.
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
 import torch
@@ -12,6 +13,47 @@ import torch
 from inference.kv_cache.quantized_ops import _QuantizedOpsMixin
 
 _E2M1_MAGNITUDES = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=torch.float32)
+
+
+@lru_cache(maxsize=16)
+def _rademacher_signs(dim: int, device: torch.device) -> torch.Tensor:
+    """Fixed deterministic Rademacher (+1/-1) diagonal sign vector for randomized Hadamard."""
+    gen = torch.Generator(device="cpu").manual_seed(0x5EED_CAFE)
+    bits = torch.randint(0, 2, (dim,), generator=gen, dtype=torch.int8)
+    signs = torch.where(bits == 1, 1.0, -1.0).to(dtype=torch.float32, device=device)
+    return signs
+
+
+def _walsh_hadamard(x: torch.Tensor) -> torch.Tensor:
+    """Apply orthonormal Walsh-Hadamard transform along the last dimension.
+
+    Requires ``x.size(-1)`` to be a power of 2. Because the normalized transform
+    is symmetric and orthogonal (``H @ H == I``), calling it twice recovers ``x``.
+    """
+    dim = x.size(-1)
+    if dim <= 1:
+        return x
+    if dim & (dim - 1) != 0:
+        raise ValueError(f"Walsh-Hadamard transform requires power-of-2 head_dim, got {dim}")
+    y = x.contiguous().reshape(-1, 1, dim)
+    step = 1
+    while step < dim:
+        y = y.reshape(-1, dim // (2 * step), 2, step)
+        a = y[:, :, 0, :]
+        b = y[:, :, 1, :]
+        y = torch.stack((a + b, a - b), dim=2)
+        step *= 2
+    return (y.reshape(*x.shape) * (1.0 / math.sqrt(dim))).contiguous()
+
+
+def _hadamard_rotate(x: torch.Tensor) -> torch.Tensor:
+    """Randomized orthonormal Hadamard rotation: ``H @ D @ x``."""
+    return _walsh_hadamard(x * _rademacher_signs(x.size(-1), x.device))
+
+
+def _hadamard_unrotate(x: torch.Tensor) -> torch.Tensor:
+    """Inverse randomized Hadamard rotation: ``D @ H @ x``."""
+    return _walsh_hadamard(x) * _rademacher_signs(x.size(-1), x.device)
 
 
 @lru_cache(maxsize=8)
@@ -61,6 +103,8 @@ class _QuantizedCodecMixin(_QuantizedOpsMixin):
                 f"got {values.shape[-2]}"
             )
         raw = values.to(device=self.device, dtype=torch.float32)
+        if getattr(self, "use_hadamard", False):
+            raw = _hadamard_rotate(raw)
         groups = self._scale_groups
         group_size = self.scale_group_size
         padding = groups * group_size - self.head_dimension
@@ -190,6 +234,8 @@ class _QuantizedCodecMixin(_QuantizedOpsMixin):
         else:
             expanded = scale.repeat_interleave(group_size, dim=-1)[..., : values.size(-1)]
             values.mul_(expanded)
+        if getattr(self, "use_hadamard", False):
+            values = _hadamard_unrotate(values)
         target_dtype = self.dtype if out_dtype is None else out_dtype
         return values.to(dtype=target_dtype, memory_format=torch.contiguous_format)
 

@@ -26,6 +26,7 @@ class _QuantizedCacheKwargs(TypedDict):
     cross_layer_mode: str
     sliding_window: int | None
     use_hadamard: bool
+    per_token_scale: bool
 
 
 class _QuantizedStateMixin(_QuantizedCodecMixin):
@@ -49,6 +50,7 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
         latent_width: int | None = None,
         decoupled_width: int | None = None,
         use_hadamard: bool = False,
+        per_token_scale: bool = False,
     ) -> None:
         if mode is not None:
             quantization = mode
@@ -114,6 +116,7 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
                 f"use_hadamard=True requires power-of-2 head_dimension, got {head_dimension}"
             )
         self.use_hadamard = bool(use_hadamard)
+        self.per_token_scale = bool(per_token_scale)
         self.scale_group_size = scale_group_size
         self.cross_layer_mode = cross_layer_mode
         self.sliding_window = sliding_window
@@ -150,6 +153,7 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
             "cross_layer_mode": self.cross_layer_mode,
             "sliding_window": self.sliding_window,
             "use_hadamard": self.use_hadamard,
+            "per_token_scale": self.per_token_scale,
         }
         self._latent_cache = (
             type(self)(**common, head_dimension=self.latent_width),
@@ -322,7 +326,8 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
         data_elements = (
             self.num_groups * 2 * self.num_kv_heads * self.block_size * self._packed_head_dimension
         )
-        scale_elements = self.num_groups * 2 * self.num_kv_heads * self._scale_groups
+        scale_tokens = self.block_size if self.per_token_scale else 1
+        scale_elements = self.num_groups * 2 * self.num_kv_heads * scale_tokens * self._scale_groups
         return (
             data_elements * self.storage_dtype.itemsize
             + scale_elements * self._scale_dtype.itemsize
@@ -357,13 +362,14 @@ class _QuantizedStateMixin(_QuantizedCodecMixin):
             device=self.device,
             dtype=self.storage_dtype,
         )
+        scale_tokens = self.block_size if self.per_token_scale else 1
         scales = torch.ones(
             (
                 target,
                 self.num_groups,
                 2,
                 self.num_kv_heads,
-                1,
+                scale_tokens,
                 self._scale_groups,
             ),
             device=self.device,

@@ -349,7 +349,14 @@ class _QuantizedOpsMixin(_QuantizedState, PagedKVCache):
         scales = (
             self._scales[:, gid]
             .index_select(0, index.reshape(-1))
-            .view(rows, blocks_needed, 2, self.num_kv_heads, 1, self._scale_groups)
+            .view(
+                rows,
+                blocks_needed,
+                2,
+                self.num_kv_heads,
+                self.block_size if getattr(self, "per_token_scale", False) else 1,
+                self._scale_groups,
+            )
         )
         dense = self._dequantize_stored(stored, scales)
         full_length = blocks_needed * self.block_size

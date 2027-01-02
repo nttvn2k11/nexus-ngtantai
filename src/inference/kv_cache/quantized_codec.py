@@ -110,7 +110,10 @@ class _QuantizedCodecMixin(_QuantizedOpsMixin):
         padding = groups * group_size - self.head_dimension
         scale_source = torch.nn.functional.pad(raw, (0, padding)) if padding > 0 else raw
         grouped = scale_source.reshape(*scale_source.shape[:-1], groups, group_size)
-        max_abs = grouped.abs().amax(dim=(-3, -1), keepdim=True).squeeze(-1)
+        if getattr(self, "per_token_scale", False):
+            max_abs = grouped.abs().amax(dim=-1, keepdim=True).squeeze(-1)
+        else:
+            max_abs = grouped.abs().amax(dim=(-3, -1), keepdim=True).squeeze(-1)
         if self.quantization == "int8":
             max_code = 127.0
         elif self.quantization == "fp8":

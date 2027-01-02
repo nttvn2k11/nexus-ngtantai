@@ -19,9 +19,12 @@ Most long-context tricks only benchmark synthetic memory savings or hide their t
 | --- | --- | --- |
 | **1M-context KV cache (`NF2`, 32 layers)** | **`713.6 MiB` runtime** (`565.8 MiB` estimated, ~`593 B/tok`) on `nexus-3b-q4_k_m.gguf` | `BENCHMARKED` |
 | **Tiled paged decode (`tile=2048` vs `0`)** | **`6.4×` faster** at `ctx=1024` (`18.04 → 2.83 ms/layer`, `block=16`), **`2.4×`** at `ctx=4096` | `BENCHMARKED` |
-| **Randomized Hadamard + `INT8` KV (outliers)** | **`8.5×` lower KL** (`0.00093 → 0.00011`), `out_cos` **`0.9942 → 0.9998`** | `BENCHMARKED` |
+| **Per-token scale + Hadamard (`INT8` outliers)** | **`11.6×` lower KL** (`0.00093 → 0.00008`), `out_cos` **`0.9942 → 1.0000`**, `top1 = 1.000` | `BENCHMARKED` |
+| **Per-token scale (`FP2` outliers, `640 B/tok`)** | **`2×` higher `out_cos`** (`0.3725 → 0.7383`), `cos_k` **`0.7380 → 0.9547`**, **`-63%` KL** | `BENCHMARKED` |
 | **NIAH routing (`--init-mode identity`, 4K CPU)** | **`0.6982 – 0.7447`** across depths `0%–100%` (vs `~0.50` random init) | `BENCHMARKED` |
 | **Current trade-off (`nexus_full` vs GQA)** | Slower decode (`440.5` vs `766.8 tok/s` on T4 AMP FP16) — no fused recency kernel yet | `BENCHMARKED` |
+
+![NEXUS KV Cache Outlier Ablation](docs/kv_outlier_ablation.png)
 
 ## Try It in 30 Seconds
 

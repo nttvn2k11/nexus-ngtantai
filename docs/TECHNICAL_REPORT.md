@@ -152,6 +152,20 @@ Command: `python3 benchmarks/eval_ablation.py --device cpu --dtype fp32 --corpus
 | `fp4` | 2064 | 0.994 / 0.625 | 0.955 / 0.750 / 0.04139 | 35.21 / 36.24 |
 | `fp2` | 1040 | 0.836 / 0.125 | 0.372 / 0.000 / 0.57853 | — |
 
+**Outlier 2×2 Ablation (`per_token_scale` × `use_hadamard`, 1 layer, 8 KV heads, `head_dim=128`, `ctx=4096` — `BENCHMARKED`):**
+
+| Mode | `per_token_scale` | `use_hadamard` | B/tok | `out_cos` | `top1` | `kl` | `cos_k` |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `int8` | `False` | `False` | 2056 | 0.9942 | 1.000 | 0.00093 | 0.9994 |
+| `int8` | `False` | `True` | 2056 | 0.9998 | 0.875 | 0.00011 | 0.9999 |
+| `int8` | `True` | `False` | 2176 | 0.9988 | 1.000 | 0.00046 | 0.9999 |
+| `int8` | `True` | `True` | 2176 | **1.0000** | **1.000** | **0.00008** | **1.0000** |
+| `fp4` | `False` | `False` | 1032 | 0.9554 | 0.750 | 0.04139 | 0.9822 |
+| `fp4` | `True` | `False` | 1152 | **0.9878** | 0.625 | **0.01085** | **0.9972** |
+| `fp2` | `False` | `False` | 520 | 0.3725 | 0.000 | 0.57853 | 0.7380 |
+| `fp2` | `True` | `False` | 640 | **0.7383** | **0.250** | **0.21314** | **0.9547** |
+| `fp2` | `True` | `True` | 640 | **0.7480** | 0.000 | 0.30282 | 0.9396 |
+
 #### 4.5.4 Tiled Paged Decode Sweep (`PYTHONPATH=src python3 -m tools.bench_paged_decode --device cpu --block-sizes 16,32,64 --context-lengths 1024,4096 --tile-tokens 0,2048`)
 
 | `tile_tokens` | `block_size` | `ctx=1024` (layer ms) | `ctx=4096` (layer ms) |

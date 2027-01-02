@@ -1,41 +1,66 @@
 # NEXUS
 
-**Long-context Mixture-of-Experts (MoE) LLM architecture featuring `LensAttention`, low-rank per-head read lenses, additive log-distance recency priors, and ultra-compact paged KV caches (`NF2` / `INT8` / `INT4`).**
+**1M-context KV cache in ~714 MiB (`NF2`, 32 layers) using `LensAttention` — drop-in unit-sphere attention with learned per-head read lenses, log-distance recency priors, and paged quantized KV caches.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-nexus--3b--gguf-yellow.svg)](https://huggingface.co/ngrkfree/nexus-3b-gguf)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org/)
 [![Rust Engine](https://img.shields.io/badge/Engine-Rust%20Native-dea584.svg)](model-nexus/nexus-engine)
 
-> **Model weights (`nexus-3b-q4_k_m.gguf`, 2.07 GB):** Download on [Hugging Face (`ngrkfree/nexus-3b-gguf`)](https://huggingface.co/ngrkfree/nexus-3b-gguf)
+> **Real 3B weights (`nexus-3b-q4_k_m.gguf`, 2.07 GB):** [Hugging Face (`ngrkfree/nexus-3b-gguf`)](https://huggingface.co/ngrkfree/nexus-3b-gguf) · **Full report:** [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md)
 
 ![NEXUS 3B Architecture](docs/nexus_architecture.png)
 
+## Why NEXUS? (Honest Numbers)
+
+Most long-context tricks only benchmark synthetic memory savings or hide their trade-offs. Here is what is actually **`BENCHMARKED`** today:
+
+| What | Measured Result | Label |
+| --- | --- | --- |
+| **1M-context KV cache (`NF2`, 32 layers)** | **`713.6 MiB` runtime** (`565.8 MiB` estimated, ~`593 B/tok`) on `nexus-3b-q4_k_m.gguf` | `BENCHMARKED` |
+| **Tiled paged decode (`tile=2048` vs `0`)** | **`6.4×` faster** at `ctx=1024` (`18.04 → 2.83 ms/layer`, `block=16`), **`2.4×`** at `ctx=4096` | `BENCHMARKED` |
+| **Randomized Hadamard + `INT8` KV (outliers)** | **`8.5×` lower KL** (`0.00093 → 0.00011`), `out_cos` **`0.9942 → 0.9998`** | `BENCHMARKED` |
+| **NIAH routing (`--init-mode identity`, 4K CPU)** | **`0.6982 – 0.7447`** across depths `0%–100%` (vs `~0.50` random init) | `BENCHMARKED` |
+| **Current trade-off (`nexus_full` vs GQA)** | Slower decode (`440.5` vs `766.8 tok/s` on T4 AMP FP16) — no fused recency kernel yet | `BENCHMARKED` |
+
+## Try It in 30 Seconds
+
+```bash
+git clone https://github.com/nttvn2k11/nexus-ngtantai.git
+cd nexus-ngtantai
+pip install -e ".[dev]"
+
+# 1. Drop-in LensAttention sanity check (zero extra deps beyond PyTorch)
+python3 benchmarks/lens_attention_standalone.py
+
+# 2. Reproduce KV quantization + randomized Hadamard eval on CPU
+PYTHONPATH=src python3 -m tools.kv_cache_eval
+
+# 3. Reproduce tiled paged decode speedup on CPU
+PYTHONPATH=src python3 -m tools.bench_paged_decode \
+  --device cpu --block-sizes 16,32,64 --context-lengths 1024,4096 --tile-tokens 0,2048
+```
+
 ---
 
-## Highlights
+## Core Idea: `LensAttention`
 
-- **`LensAttention` (Drop-in Module):** Replaces fixed rotary frequency tables and plain shared-KV repetition with:
-  1. Unit-sphere L2-normalized angular scoring (`q_hat · k_hat`)
-  2. Per-head learned read lens $A_h$ (full or low-rank $I + B_h C_h$) with optional gate $g_h$
-  3. Per-head learned temperature $\tau_h$ initialized at $\sqrt{d}$
-  4. Additive log-distance recency prior $-r_h \cdot \ln(1 + \max(t - s, 0))$
-  5. Inference folding (`_LensFoldMixin`) into a single cached matrix per layer
-- **Extreme KV Cache Compression:** Combines **5:1 GQA** (`20Q : 4KV`) with paged `NF2` / `INT8` / `INT4` KV quantization — **~593 bytes/token across all 32 layers** at 1M context (`565.8 MiB` estimated / `713.6 MiB` runtime).
-- **Native Rust Engine (`nexus-engine`):** Direct GGUF v3 loading, paged KV cache, thermal throttling, and OpenAI-compatible HTTP serving for Linux and Android devices.
-- **Reproducible Benchmark Harness:** Standalone PyTorch module, controlled ablation suite (`baseline` vs. `nexus_no_prior` vs. `nexus_full`), and Needle-in-a-Haystack (NIAH) heatmap evaluator.
+Standard GQA shares identical keys across query heads and relies on fixed rotary frequency tables (RoPE). `LensAttention` keeps the compact grouped KV layout (`20Q : 4KV`) and adds:
+
+1. **Unit-sphere angular scoring** (`q_hat · k_hat`) with learned per-head temperature $\tau_h$
+2. **Per-head learned read lens** $A_h$ (full or low-rank $I + B_h C_h$, optional gate $g_h$) — **folded into one cached matrix at inference** (`_LensFoldMixin`)
+3. **Log-distance recency prior** $-r_h \cdot \ln(1 + \max(t - s, 0))$ — no RoPE table or context cap
+4. **Paged + quantized KV cache** (`NF2` / `INT8` / `INT4` / `FP8`) with optional **randomized Walsh-Hadamard rotation** (`use_hadamard=True`) for outlier resilience
 
 ---
 
-## Installation
+## Installation (Full Stack)
 
 ### Python (PyTorch & Benchmarks)
 
 ```bash
 git clone https://github.com/nttvn2k11/nexus-ngtantai.git
 cd nexus-ngtantai
-
-# Install PyTorch (CPU or CUDA matching your environment) + NEXUS dev tools
 pip install -e ".[dev]"
 pip install tokenizers gguf matplotlib
 ```
@@ -114,7 +139,7 @@ Measured directly with `model-nexus/nexus-engine/rust/target/release/nexus bench
 
 ### GPU Ablation & NIAH
 
-Full GPU ablation (`eval_ablation.py`) and long-context NIAH (`4K → 131K`) result tables are labeled `NOT MEASURED` in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+Tesla T4 (`FP32`, AMP `FP16` multi-seed on `README.md`, and `4K → 131K` synthetic NIAH) measurements are recorded in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md) (Sections 4.2–4.3). Note that the recorded NIAH table used a **randomly initialized** standalone layer (so scores cluster near `0.50`, verifying long-context execution rather than trained recall).
 
 ![NEXUS NIAH Heatmap](benchmarks/results/niah_heatmap.png)
 
